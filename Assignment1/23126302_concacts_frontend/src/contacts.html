@@ -1,0 +1,297 @@
+<!-- contacts.html -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>通讯录管理系统</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f2f5;
+      padding: 20px;
+    }
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+    header h1 {
+      color: #007bff;
+    }
+    .form {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+    }
+    .form h2 {
+      margin-bottom: 15px;
+    }
+    .form-group {
+      margin-bottom: 15px;
+    }
+    .form-group label {
+      display: block;
+      margin-bottom: 5px;
+      font-weight: 500;
+    }
+    .form-group input,
+    .form-group textarea {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+    }
+    .btn {
+      padding: 10px 15px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      margin-right: 10px;
+    }
+    .btn-primary { background: #007bff; color: white; }
+    .btn-secondary { background: #6c757d; color: white; }
+    .btn-danger { background: #dc3545; color: white; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: white;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    th, td {
+      padding: 12px;
+      text-align: left;
+      border-bottom: 1px solid #eee;
+    }
+    th {
+      background: #f8f9fa;
+    }
+    .empty {
+      text-align: center;
+      padding: 20px;
+      color: #666;
+    }
+    .error {
+      color: #dc3545;
+      margin: 10px 0;
+      padding: 10px;
+      background: #f8d7da;
+      border: 1px solid #f5c6cb;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>📞 通讯录管理系统</h1>
+    </header>
+
+    <!-- 操作表单 -->
+    <div class="form">
+      <h2 id="formTitle">添加联系人</h2>
+      <div id="errorMessage" class="error" style="display: none;"></div>
+      
+      <input type="hidden" id="editId" />
+      
+      <div class="form-group">
+        <label>姓名</label>
+        <input type="text" id="name" required />
+      </div>
+      <div class="form-group">
+        <label>电话</label>
+        <input type="text" id="phone" required />
+      </div>
+      <div class="form-group">
+        <label>邮箱</label>
+        <input type="email" id="email" />
+      </div>
+      <div class="form-group">
+        <label>地址</label>
+        <textarea id="address" rows="3"></textarea>
+      </div>
+      <button onclick="saveContact()" class="btn btn-primary">保存</button>
+      <button onclick="cancelEdit()" class="btn btn-secondary">取消</button>
+    </div>
+
+    <!-- 联系人列表 -->
+    <table>
+      <thead>
+        <tr>
+          <th>姓名</th>
+          <th>电话</th>
+          <th>邮箱</th>
+          <th>地址</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="contactList">
+        <!-- 数据将通过 JS 动态插入 -->
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    // 后端 API 地址
+    const API_URL = 'http://localhost:5000/api/contacts';
+
+    // 页面加载后获取联系人列表
+    document.addEventListener('DOMContentLoaded', loadContacts);
+
+    // 获取联系人列表
+    async function loadContacts() {
+      try {
+        const response = await fetch(API_URL);
+        const data = await response.json();
+        const contacts = data.data || [];
+
+        const tbody = document.getElementById('contactList');
+        tbody.innerHTML = '';
+
+        if (contacts.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" class="empty">暂无联系人，请添加一个。</td></tr>`;
+          return;
+        }
+
+        contacts.forEach(contact => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${contact.name}</td>
+            <td>${contact.phone_number}</td>
+            <td>${contact.email || '-'}</td>
+            <td>${contact.address || '-'}</td>
+            <td>
+              <button onclick="editContact(${contact.id})" class="btn btn-primary">编辑</button>
+              <button onclick="deleteContact(${contact.id})" class="btn btn-danger">删除</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (error) {
+        showError('加载联系人失败: ' + error.message);
+      }
+    }
+
+    // 保存联系人（创建或更新）
+    async function saveContact() {
+      const name = document.getElementById('name').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      const email = document.getElementById('email').value.trim();
+      const address = document.getElementById('address').value.trim();
+      const id = document.getElementById('editId').value;
+
+      if (!name || !phone) {
+        showError('姓名和电话为必填项！');
+        return;
+      }
+
+      const contact = { name, phone_number: phone, email, address };
+
+      try {
+        let response;
+        if (id) {
+          // 更新
+          response = await fetch(`${API_URL}/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(contact)
+          });
+        } else {
+          // 创建
+          response = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(contact)
+          });
+        }
+
+        if (response.ok) {
+          clearForm();
+          loadContacts(); // 重新加载列表
+        } else {
+          const error = await response.json();
+          showError('操作失败: ' + (error.message || '未知错误'));
+        }
+      } catch (error) {
+        showError('请求失败: ' + error.message);
+      }
+    }
+
+    // 编辑联系人
+    async function editContact(id) {
+      try {
+        const response = await fetch(`${API_URL}/${id}`);
+        const contact = await response.json();
+        
+        document.getElementById('editId').value = contact.data.id;
+        document.getElementById('name').value = contact.data.name;
+        document.getElementById('phone').value = contact.data.phone_number;
+        document.getElementById('email').value = contact.data.email || '';
+        document.getElementById('address').value = contact.data.address || '';
+        document.getElementById('formTitle').textContent = '编辑联系人';
+      } catch (error) {
+        showError('加载联系人信息失败: ' + error.message);
+      }
+    }
+
+    // 删除联系人
+    async function deleteContact(id) {
+      if (!confirm('确定要删除这个联系人吗？')) return;
+
+      try {
+        const response = await fetch(`${API_URL}/${id}`, {
+          method: 'DELETE'
+        });
+
+        if (response.ok) {
+          loadContacts();
+        } else {
+          showError('删除失败');
+        }
+      } catch (error) {
+        showError('删除请求失败: ' + error.message);
+      }
+    }
+
+    // 取消编辑
+    function cancelEdit() {
+      clearForm();
+    }
+
+    // 清空表单
+    function clearForm() {
+      document.getElementById('editId').value = '';
+      document.getElementById('name').value = '';
+      document.getElementById('phone').value = '';
+      document.getElementById('email').value = '';
+      document.getElementById('address').value = '';
+      document.getElementById('formTitle').textContent = '添加联系人';
+      hideError();
+    }
+
+    // 显示错误信息
+    function showError(message) {
+      const el = document.getElementById('errorMessage');
+      el.textContent = message;
+      el.style.display = 'block';
+    }
+
+    // 隐藏错误信息
+    function hideError() {
+      document.getElementById('errorMessage').style.display = 'none';
+    }
+  </script>
+</body>
+</html>
